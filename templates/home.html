@@ -1,0 +1,643 @@
+{% extends "base.html" %}{% block body %}
+<canvas id="pcb-live-bg" aria-hidden="true"></canvas>
+
+<div class="home-shell">
+  {% if session.user=='admin' %}
+    <div class="home-hero-card">
+      <div>
+        <h1>Admin dashboard</h1>
+        <p class="muted">Click anywhere on the circuit board background to send a signal pulse.</p>
+      </div>
+      <div class="live-clock" id="live-clock">--:--:--</div>
+    </div>
+
+    <div class="stats">
+      {% for k,v in stats.items() %}
+      <p class="glass-card"><b>{{v}}</b><span>{{k}}</span></p>
+      {% endfor %}
+    </div>
+
+    <div class="home-grid">
+      <section class="glass-card home-panel">
+        <h2>Import attendance log</h2>
+        <p class="muted">Upload a monthly <code>.txt</code> device log. Duplicates are safely ignored.</p>
+        <form method="post" action="/admin/import" enctype="multipart/form-data" class="import-form">
+          <input type="hidden" name="csrf" value="{{session.csrf}}">
+          <input type="file" name="log" accept=".txt" required>
+          <button type="submit" class="btn-primary">Import log</button>
+        </form>
+      </section>
+
+      <section class="glass-card home-panel">
+        <h2>Upcoming events</h2>
+        <ul class="event-list">
+          {% for e in events %}
+            <li><span class="badge badge-info mono">{{e.date}}</span> <strong>{{e.title}}</strong>{% if e.details %}<span class="muted"> — {{e.details}}</span>{% endif %}</li>
+          {% else %}
+            <li class="muted">Nothing scheduled.</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+  {% else %}
+    <div class="home-grid home-emp-grid">
+      <section class="glass-card home-panel">
+        <div class="panel-title-row">
+          <div>
+            <h1>Today</h1>
+            <p class="muted">Record your attendance with location verification.</p>
+          </div>
+          <div class="live-clock" id="live-clock">--:--:--</div>
+        </div>
+
+        <form method="post" action="/punch" id="pf" class="punch-bar">
+          <input type="hidden" name="csrf" value="{{session.csrf}}">
+          <input type="hidden" name="lat">
+          <input type="hidden" name="lng">
+          <input type="hidden" name="kind">
+          <button type="button" class="btn-punch-in" onclick="punch('DutyOn')">Punch in</button>
+          <button type="button" class="btn-punch-out" onclick="punch('DutyOff')">Punch out</button>
+        </form>
+
+        <h3 class="sub-head">Today’s punches</h3>
+        <ul class="punch-list">
+          {% for p in today %}
+            <li>
+              <span class="badge {{'badge-ok' if p.kind=='DutyOn' else 'badge-info'}}">{{'In' if p.kind=='DutyOn' else 'Out'}}</span>
+              <strong class="mono">{{p.ts[11:16]}}</strong>
+              {% if p.lat is not none and p.lng is not none %}
+                <a target="_blank" rel="noopener" href="https://maps.google.com/?q={{p.lat}},{{p.lng}}">View location</a>
+              {% endif %}
+            </li>
+          {% else %}
+            <li class="muted">No punches yet today.</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="glass-card home-panel">
+        <h2>Upcoming events</h2>
+        <p class="muted">Company events and scheduled highlights.</p>
+        <ul class="event-list">
+          {% for e in events %}
+            <li><span class="badge badge-info mono">{{e.date}}</span> <strong>{{e.title}}</strong>{% if e.details %}<span class="muted"> — {{e.details}}</span>{% endif %}</li>
+          {% else %}
+            <li class="muted">Nothing scheduled.</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <script>
+      function punch(k){
+        navigator.geolocation.getCurrentPosition(p=>{
+          const f=document.getElementById('pf');
+          f.lat.value=p.coords.latitude;
+          f.lng.value=p.coords.longitude;
+          f.kind.value=k;
+          f.submit();
+        },()=>alert('Allow location access (HTTPS is required).'),{enableHighAccuracy:true,timeout:15000});
+      }
+    </script>
+  {% endif %}
+</div>
+
+<div class="pcb-fab" aria-label="Circuit board controls">
+  <span class="pcb-fab-tip">Move cursor • Click to pulse</span>
+  <button type="button" class="btn-xs btn-outline" id="pcb-reroute">Reroute PCB</button>
+</div>
+
+<script>
+(() => {
+  // Live IST clock
+  const clockEl = document.getElementById('live-clock');
+  const tickClock = () => {
+    if (!clockEl) return;
+    try {
+      clockEl.textContent = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).format(new Date()) + ' IST';
+    } catch {
+      clockEl.textContent = new Date().toLocaleTimeString();
+    }
+  };
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // Full-viewport interactive PCB Canvas: ICs, resistors, capacitors, vias, 45° auto-routing
+  const canvas = document.getElementById('pcb-live-bg');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const GRID = 26;
+  const snap = v => Math.round(v / GRID) * GRID;
+
+  let W = 0, H = 0, dpr = 1;
+  let components = [];
+  let traces = [];
+  let vias = [];
+  let packets = [];
+  let ripples = [];
+  const mouse = { x: -9999, y: -9999, active: false };
+
+  const R_VALS = ['10kΩ', '4.7kΩ', '1kΩ', '330Ω', '220Ω', '100kΩ', '47kΩ', '2.2kΩ'];
+  const C_VALS = ['100nF', '10µF', '22pF', '4.7µF', '1µF', '470nF', '100µF'];
+  const IC_NAMES = ['MCU U1', 'OPAMP U2', 'RF U3', 'CLK U4', 'LDO U5', 'ADC U6', 'CAN U7', 'MEM U8'];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  // Build 45-degree PCB route from (x1,y1) to (x2,y2)
+  function route45(x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const adx = Math.abs(dx), ady = Math.abs(dy);
+    const sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1;
+    const pts = [{ x: x1, y: y1 }];
+    if (adx > ady) {
+      const midX = x1 + sx * (adx - ady) * (0.35 + Math.random() * 0.35);
+      const diagX = midX + sx * ady;
+      pts.push({ x: midX, y: y1 }, { x: diagX, y: y2 });
+    } else if (ady > adx) {
+      const midY = y1 + sy * (ady - adx) * (0.35 + Math.random() * 0.35);
+      const diagY = midY + sy * adx;
+      pts.push({ x: x1, y: midY }, { x: x2, y: diagY });
+    }
+    pts.push({ x: x2, y: y2 });
+    return pts;
+  }
+
+  function polyLen(pts) {
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    }
+    return total;
+  }
+
+  function pointAlong(pts, dist) {
+    let rem = dist;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const seg = Math.hypot(b.x - a.x, b.y - a.y);
+      if (rem <= seg || i === pts.length - 1) {
+        const t = seg > 0 ? rem / seg : 0;
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+      rem -= seg;
+    }
+    return pts[0];
+  }
+
+  function tooClose(x, y, pad) {
+    return components.some(c => Math.hypot(c.x - x, c.y - y) < (c.radius + pad));
+  }
+
+  function buildBoard() {
+    components = [];
+    traces = [];
+    vias = [];
+    packets = [];
+
+    const area = W * H;
+    const icCount = Math.max(4, Math.min(9, Math.round(area / 195000)));
+    const rCount  = Math.max(8, Math.min(20, Math.round(area / 75000)));
+    const cCount  = Math.max(8, Math.min(18, Math.round(area / 80000)));
+
+    // Place ICs (spread across full canvas, leaving header margin at top)
+    for (let i = 0; i < icCount; i++) {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const x = snap(rand(90, Math.max(120, W - 90)));
+        const y = snap(rand(120, Math.max(150, H - 70)));
+        const big = i < 2;
+        const w = big ? 84 : 58;
+        const h = big ? 58 : 42;
+        const radius = Math.max(w, h) * 0.95;
+        if (tooClose(x, y, radius + 34)) continue;
+        components.push({
+          type: 'ic', x, y, w, h, radius, big,
+          label: IC_NAMES[i % IC_NAMES.length],
+          pins: big ? 6 : 4, glow: 0
+        });
+        break;
+      }
+    }
+
+    // Place Resistors
+    for (let i = 0; i < rCount; i++) {
+      for (let attempt = 0; attempt < 35; attempt++) {
+        const x = snap(rand(52, Math.max(80, W - 52)));
+        const y = snap(rand(105, Math.max(140, H - 52)));
+        const horiz = Math.random() > 0.45;
+        if (tooClose(x, y, 52)) continue;
+        components.push({
+          type: 'resistor', x, y, horiz, radius: 26,
+          label: `R${i + 1} ${pick(R_VALS)}`, glow: 0
+        });
+        break;
+      }
+    }
+
+    // Place Capacitors
+    for (let i = 0; i < cCount; i++) {
+      for (let attempt = 0; attempt < 35; attempt++) {
+        const x = snap(rand(52, Math.max(80, W - 52)));
+        const y = snap(rand(105, Math.max(140, H - 52)));
+        const horiz = Math.random() > 0.45;
+        if (tooClose(x, y, 48)) continue;
+        components.push({
+          type: 'capacitor', x, y, horiz, radius: 24,
+          label: `C${i + 1} ${pick(C_VALS)}`, glow: 0
+        });
+        break;
+      }
+    }
+
+    // Route nearest-neighbor connections with 45° copper traces
+    const connected = new Set();
+    components.forEach((a, idx) => {
+      const sorted = components
+        .map((b, j) => ({ b, j, d: Math.hypot(b.x - a.x, b.y - a.y) }))
+        .filter(o => o.j !== idx && o.d < Math.min(460, Math.max(W, H) * 0.45))
+        .sort((m, n) => m.d - n.d);
+      const count = a.type === 'ic' ? (a.big ? 4 : 3) : 2;
+      for (let k = 0; k < Math.min(count, sorted.length); k++) {
+        const { b, j } = sorted[k];
+        const key = idx < j ? `${idx}-${j}` : `${j}-${idx}`;
+        if (connected.has(key)) continue;
+        connected.add(key);
+
+        const offsetA = a.type === 'ic' ? rand(-16, 16) : 0;
+        const offsetB = b.type === 'ic' ? rand(-16, 16) : 0;
+        const pts = route45(a.x + offsetA, a.y, b.x + offsetB, b.y);
+        const len = polyLen(pts);
+        const isPower = a.type === 'ic' && b.type === 'ic' && k === 0;
+        traces.push({
+          pts, len, a: idx, b: j,
+          color: isPower ? 'red' : (Math.random() > 0.3 ? 'cyan' : 'gold'),
+          width: isPower ? 2.1 : 1.5,
+          glow: 0
+        });
+
+        // Add subtle plated vias at bend corners
+        if (pts.length >= 3 && Math.random() > 0.45) {
+          const bend = pts[1 + Math.floor(Math.random() * (pts.length - 2))];
+          vias.push({ x: bend.x, y: bend.y, glow: 0, r: isPower ? 5 : 4 });
+        }
+      }
+    });
+
+    // Seed ambient signal packets
+    const maxPackets = Math.min(28, Math.max(10, Math.round(traces.length * 0.65)));
+    for (let i = 0; i < maxPackets && traces.length; i++) {
+      const ti = Math.floor(Math.random() * traces.length);
+      packets.push({
+        ti, d: Math.random() * traces[ti].len,
+        dir: Math.random() > 0.5 ? 1 : -1,
+        speed: rand(42, 108),
+        boost: 0
+      });
+    }
+  }
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildBoard();
+  }
+
+  function strokeColor(name, alpha) {
+    if (name === 'red')  return `rgba(196, 30, 46, ${alpha})`;
+    if (name === 'gold') return `rgba(196, 145, 42, ${alpha})`;
+    return `rgba(26, 155, 215, ${alpha})`;
+  }
+
+  function drawGrid() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(19, 47, 117, 0.055)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x < W; x += GRID) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = 0; y < H; y += GRID) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+
+    // Subtle major intersections
+    ctx.fillStyle = 'rgba(26, 155, 215, 0.14)';
+    for (let x = 0; x < W; x += GRID * 4) {
+      for (let y = 0; y < H; y += GRID * 4) {
+        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTraces() {
+    traces.forEach(t => {
+      // Base copper trace
+      ctx.beginPath();
+      t.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      ctx.strokeStyle = strokeColor(t.color, 0.18 + t.glow * 0.62);
+      ctx.lineWidth = t.width + t.glow * 1.4;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      if (t.glow > 0.15) {
+        ctx.save();
+        ctx.shadowColor = strokeColor(t.color, 0.65);
+        ctx.shadowBlur = 10 * t.glow;
+        ctx.strokeStyle = strokeColor(t.color, t.glow * 0.45);
+        ctx.lineWidth = t.width + 0.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+  }
+
+  function drawVias() {
+    vias.forEach(v => {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2);
+      ctx.fillStyle = v.glow > 0.1 ? `rgba(26, 155, 215, ${0.25 + v.glow * 0.55})` : 'rgba(196, 145, 42, 0.25)';
+      ctx.strokeStyle = v.glow > 0.1 ? `rgba(26, 155, 215, ${0.55 + v.glow * 0.45})` : 'rgba(196, 145, 42, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2f6fb';
+      ctx.fill();
+    });
+  }
+
+  function drawIC(c) {
+    const hw = c.w / 2, hh = c.h / 2;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+
+    // Gull-wing pins
+    ctx.fillStyle = c.glow > 0.15 ? `rgba(26, 155, 215, ${0.5 + c.glow * 0.45})` : 'rgba(196, 145, 42, 0.6)';
+    for (let i = 0; i < c.pins; i++) {
+      const ox = -hw + 11 + i * ((c.w - 22) / Math.max(1, c.pins - 1));
+      ctx.fillRect(ox - 2.2, -hh - 8, 4.4, 8);
+      ctx.fillRect(ox - 2.2, hh, 4.4, 8);
+    }
+    const sidePins = c.big ? 4 : 3;
+    for (let i = 0; i < sidePins; i++) {
+      const oy = -hh + 10 + i * ((c.h - 20) / Math.max(1, sidePins - 1));
+      ctx.fillRect(-hw - 8, oy - 2.2, 8, 4.4);
+      ctx.fillRect(hw, oy - 2.2, 8, 4.4);
+    }
+
+    // Package body
+    if (c.glow > 0.12) {
+      ctx.shadowColor = 'rgba(26, 155, 215, 0.5)';
+      ctx.shadowBlur = 16 * c.glow;
+    }
+    ctx.fillStyle = `rgba(19, 47, 117, ${0.14 + c.glow * 0.18})`;
+    ctx.strokeStyle = `rgba(19, 47, 117, ${0.42 + c.glow * 0.5})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, c.w, c.h, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Pin 1 dot
+    ctx.beginPath();
+    ctx.arc(-hw + 8, -hh + 8, 2.8, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(196, 30, 46, ${0.5 + c.glow * 0.5})`;
+    ctx.fill();
+
+    // Inner die mark + label
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = `rgba(19, 47, 117, ${0.62 + c.glow * 0.35})`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(c.label, 0, 2);
+    ctx.restore();
+  }
+
+  function drawResistor(c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    if (!c.horiz) ctx.rotate(Math.PI / 2);
+
+    // Leads
+    ctx.strokeStyle = `rgba(19, 47, 117, ${0.32 + c.glow * 0.5})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-26, 0); ctx.lineTo(-14, 0);
+    ctx.moveTo(14, 0);  ctx.lineTo(26, 0);
+    ctx.stroke();
+
+    // SMD/axial body + color bands
+    if (c.glow > 0.12) {
+      ctx.shadowColor = 'rgba(26, 155, 215, 0.55)';
+      ctx.shadowBlur = 12 * c.glow;
+    }
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.8 + c.glow * 0.2})`;
+    ctx.strokeStyle = c.glow > 0.15 ? `rgba(26, 155, 215, ${0.65 + c.glow * 0.35})` : 'rgba(196, 145, 42, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-14, -6.5, 28, 13, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Color bands
+    const bands = ['#c41e2e', '#132f75', '#c99636'];
+    bands.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.45 + c.glow * 0.45;
+      ctx.fillRect(-9 + i * 7, -5.5, 2.8, 11);
+    });
+    ctx.globalAlpha = 1;
+
+    // Solder pads
+    ctx.fillStyle = `rgba(196, 145, 42, ${0.55 + c.glow * 0.4})`;
+    ctx.beginPath(); ctx.arc(-26, 0, 2.8, 0, Math.PI * 2); ctx.arc(26, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+
+    // Silkscreen label
+    ctx.rotate(c.horiz ? 0 : -Math.PI / 2);
+    ctx.font = '600 8.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = `rgba(19, 47, 117, ${0.5 + c.glow * 0.42})`;
+    ctx.textAlign = 'center';
+    ctx.fillText(c.label, 0, c.horiz ? -12 : -29);
+    ctx.restore();
+  }
+
+  function drawCapacitor(c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    if (!c.horiz) ctx.rotate(Math.PI / 2);
+
+    // Leads
+    ctx.strokeStyle = `rgba(19, 47, 117, ${0.34 + c.glow * 0.5})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-22, 0); ctx.lineTo(-4.5, 0);
+    ctx.moveTo(4.5, 0); ctx.lineTo(22, 0);
+    ctx.stroke();
+
+    // Plates
+    if (c.glow > 0.12) {
+      ctx.shadowColor = 'rgba(26, 155, 215, 0.55)';
+      ctx.shadowBlur = 12 * c.glow;
+    }
+    ctx.strokeStyle = c.glow > 0.15 ? `rgba(26, 155, 215, ${0.7 + c.glow * 0.3})` : 'rgba(26, 155, 215, 0.58)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -11); ctx.lineTo(-4.5, 11);
+    ctx.moveTo(4.5, -11);  ctx.lineTo(4.5, 11);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Pads
+    ctx.fillStyle = `rgba(196, 145, 42, ${0.55 + c.glow * 0.4})`;
+    ctx.beginPath(); ctx.arc(-22, 0, 2.8, 0, Math.PI * 2); ctx.arc(22, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+
+    // Label
+    ctx.rotate(c.horiz ? 0 : -Math.PI / 2);
+    ctx.font = '600 8.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = `rgba(19, 47, 117, ${0.5 + c.glow * 0.42})`;
+    ctx.textAlign = 'center';
+    ctx.fillText(c.label, 0, c.horiz ? -15 : -25);
+    ctx.restore();
+  }
+
+  function triggerPulse(x, y) {
+    ripples.push({ x, y, r: 8, max: 240, alpha: 0.75 });
+    components.forEach(c => {
+      if (Math.hypot(c.x - x, c.y - y) < 220) c.glow = 1;
+    });
+    traces.forEach((t, ti) => {
+      const a = components[t.a], b = components[t.b];
+      if (Math.hypot(a.x - x, a.y - y) < 220 || Math.hypot(b.x - x, b.y - y) < 220) {
+        t.glow = 1;
+        if (packets.length < 64) {
+          packets.push({ ti, d: 0, dir: 1, speed: rand(120, 190), boost: 1, temp: true });
+        }
+      }
+    });
+    vias.forEach(v => {
+      if (Math.hypot(v.x - x, v.y - y) < 220) v.glow = 1;
+    });
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    ctx.clearRect(0, 0, W, H);
+
+    drawGrid();
+
+    // Proximity hover glow
+    if (mouse.active) {
+      components.forEach(c => {
+        const d = Math.hypot(c.x - mouse.x, c.y - mouse.y);
+        if (d < 150) c.glow = Math.max(c.glow, (1 - d / 150) * 0.95);
+      });
+      vias.forEach(v => {
+        const d = Math.hypot(v.x - mouse.x, v.y - mouse.y);
+        if (d < 130) v.glow = Math.max(v.glow, (1 - d / 130) * 0.9);
+      });
+      traces.forEach(t => {
+        const a = components[t.a], b = components[t.b];
+        const da = Math.hypot(a.x - mouse.x, a.y - mouse.y);
+        const db = Math.hypot(b.x - mouse.x, b.y - mouse.y);
+        const dm = Math.min(da, db);
+        if (dm < 140) t.glow = Math.max(t.glow, (1 - dm / 140) * 0.85);
+      });
+    }
+
+    drawTraces();
+    drawVias();
+
+    // Signal packets traveling along copper traces
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const p = packets[i];
+      const t = traces[p.ti];
+      if (!t) { packets.splice(i, 1); continue; }
+      if (!reduced) p.d += p.dir * p.speed * dt;
+      if (p.d > t.len || p.d < 0) {
+        if (p.temp) { packets.splice(i, 1); continue; }
+        p.dir *= -1;
+        p.d = Math.max(0, Math.min(t.len, p.d));
+      }
+      const pos = pointAlong(t.pts, p.d);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, p.boost ? 4.2 : 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = strokeColor(t.color, 0.9);
+      ctx.shadowColor = strokeColor(t.color, 0.95);
+      ctx.shadowBlur = p.boost ? 14 : 9;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw electronic components on top of traces
+    components.forEach(c => {
+      if (c.type === 'ic') drawIC(c);
+      else if (c.type === 'resistor') drawResistor(c);
+      else drawCapacitor(c);
+      c.glow = Math.max(0, c.glow - dt * 1.15);
+    });
+    traces.forEach(t => { t.glow = Math.max(0, t.glow - dt * 1.2); });
+    vias.forEach(v => { v.glow = Math.max(0, v.glow - dt * 1.25); });
+
+    // Click ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.r += dt * 320;
+      r.alpha -= dt * 1.3;
+      if (r.alpha <= 0) { ripples.splice(i, 1); continue; }
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(26, 155, 215, ${r.alpha * 0.6})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Subtle interactive probe crosshair around mouse
+    if (mouse.active) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(26, 155, 215, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('mousemove', e => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    mouse.active = true;
+  }, { passive: true });
+  document.addEventListener('mouseleave', () => { mouse.active = false; });
+  document.addEventListener('click', e => {
+    if (e.target.closest('a, button, input, select, textarea, label, form, header')) return;
+    triggerPulse(e.clientX, e.clientY);
+  });
+  document.getElementById('pcb-reroute').addEventListener('click', () => {
+    buildBoard();
+    triggerPulse(W / 2, H / 2);
+  });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+{% endblock %}

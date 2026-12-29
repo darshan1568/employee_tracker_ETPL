@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block body %}
+<h1>Tech news for {{day}}</h1>{% for name,items in data.items() %}<h2>{{name}}</h2><ul>{% for t,l in items %}<li><a href="{{l}}" target=_blank rel=noopener>{{t}}</a></li>{% else %}<li>Could not load. Refresh in a few minutes.</li>{% endfor %}</ul>{% endfor %}
+{% endblock %}

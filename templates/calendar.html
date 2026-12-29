@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block body %}
+<h1>Holidays</h1><table>{% for h in holidays %}<tr><td>{{h.date}}<td>{{h.title}}</tr>{% endfor %}</table><h1>Company events and fests</h1><ul>{% for e in events %}<li>{{e.date}}: {{e.title}}. {{e.details or ''}}</li>{% else %}<li>No events yet.</li>{% endfor %}</ul>
+{% endblock %}

@@ -1,0 +1,275 @@
+{% extends "base.html" %}{% block body %}
+{% set parts = (e.name or 'E').split() %}
+{% set initials = (parts[0][0] + (parts[-1][0] if parts|length > 1 else ''))|upper %}
+
+<div class="profile-hero">
+  <div class="profile-avatar" aria-hidden="true">{{initials}}</div>
+  <div class="profile-identity">
+    <h1>{{e.name}}</h1>
+    <div class="profile-meta">
+      <span class="badge badge-info mono">ID: {{e.emp_id}}</span>
+      {% if e.designation %}<span class="badge badge-off">{{e.designation}}</span>{% endif %}
+      {% if e.department %}<span class="badge badge-off">{{e.department}}</span>{% endif %}
+      <span class="badge {{'badge-ok' if (e.active|string) == '1' else 'badge-off'}}">{{'Active' if (e.active|string) == '1' else 'Inactive'}}</span>
+    </div>
+  </div>
+  {% if e.joined %}
+  <div class="profile-joined">
+    <small>Joined</small>
+    <strong class="mono">{{e.joined}}</strong>
+  </div>
+  {% endif %}
+</div>
+
+<div class="profile-grid">
+  <!-- Left column: Contact & Work Details -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Contact details</h2>
+      <p class="muted">Click Edit on any field to update it.</p>
+    </div>
+
+    <!-- Email -->
+    <div class="editable-item" data-field="email">
+      <div class="editable-view">
+        <div class="editable-meta">
+          <span class="editable-label">Email address</span>
+          <div class="editable-value">{{e.email or 'Not set'}}</div>
+        </div>
+        <button type="button" class="btn-xs btn-outline btn-inline-edit" aria-label="Edit email address">Edit</button>
+      </div>
+      <form method="post" class="editable-form" hidden>
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <label>
+          <span>Email address</span>
+          <input type="email" name="email" value="{{e.email or ''}}" placeholder="name@einnoviortechnologies.com" autocomplete="email">
+        </label>
+        <div class="inline-actions">
+          <button type="submit" class="btn-sm btn-primary">Save</button>
+          <button type="button" class="btn-sm btn-ghost btn-inline-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Phone -->
+    <div class="editable-item" data-field="phone">
+      <div class="editable-view">
+        <div class="editable-meta">
+          <span class="editable-label">Phone number</span>
+          <div class="editable-value mono">{{e.phone or 'Not set'}}</div>
+        </div>
+        <button type="button" class="btn-xs btn-outline btn-inline-edit" aria-label="Edit phone number">Edit</button>
+      </div>
+      <form method="post" class="editable-form" hidden>
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <label>
+          <span>Phone number</span>
+          <input type="tel" name="phone" value="{{e.phone or ''}}" placeholder="+91 98765 43210" autocomplete="tel">
+        </label>
+        <div class="inline-actions">
+          <button type="submit" class="btn-sm btn-primary">Save</button>
+          <button type="button" class="btn-sm btn-ghost btn-inline-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Address -->
+    <div class="editable-item" data-field="address">
+      <div class="editable-view">
+        <div class="editable-meta">
+          <span class="editable-label">Residential address</span>
+          <div class="editable-value addr-text">{{e.address or 'Not set'}}</div>
+        </div>
+        <button type="button" class="btn-xs btn-outline btn-inline-edit" aria-label="Edit residential address">Edit</button>
+      </div>
+      <form method="post" class="editable-form" hidden>
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <label>
+          <span>Residential address</span>
+          <textarea name="address" rows="3" placeholder="House / street, area, city, PIN code">{{e.address or ''}}</textarea>
+        </label>
+        <div class="inline-actions">
+          <button type="submit" class="btn-sm btn-primary">Save</button>
+          <button type="button" class="btn-sm btn-ghost btn-inline-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="work-info">
+      <h3>Work information <small class="muted">(managed by Admin)</small></h3>
+      <dl class="info-dl">
+        <div><dt>Employee ID</dt><dd class="mono">{{e.emp_id}}</dd></div>
+        <div><dt>Department</dt><dd>{{e.department or '—'}}</dd></div>
+        <div><dt>Designation</dt><dd>{{e.designation or '—'}}</dd></div>
+        <div><dt>Date joined</dt><dd class="mono">{{e.joined or '—'}}</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- Right column: Security / Password -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Security &amp; password</h2>
+      <p class="muted">Protect your account with a strong password.</p>
+    </div>
+
+    <div class="editable-item" data-field="password">
+      <div class="editable-view">
+        <div class="editable-meta">
+          <span class="editable-label">Account password</span>
+          <div class="editable-value mono">{{'••••••••••' if e.password else 'Not set'}}</div>
+          <small class="muted">{{'Stored securely with encrypted hash.' if e.password else 'Click Edit to set your password.'}}</small>
+        </div>
+        <button type="button" class="btn-xs btn-outline btn-inline-edit" aria-label="Change password">Edit</button>
+      </div>
+
+      <form method="post" class="editable-form" id="pw-form" hidden>
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <label>
+          <span>Current password</span>
+          <div class="pw-wrap">
+            <input type="password" name="old" id="pw-old" required autocomplete="current-password" placeholder="Enter current password">
+            <button type="button" class="pw-toggle" data-target="pw-old" aria-label="Show password">Show</button>
+          </div>
+        </label>
+
+        <label>
+          <span>New password</span>
+          <div class="pw-wrap">
+            <input type="password" name="new" id="pw-new" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+            <button type="button" class="pw-toggle" data-target="pw-new" aria-label="Show password">Show</button>
+          </div>
+          <div class="pw-meter" aria-hidden="true"><span id="pw-meter-bar"></span></div>
+          <small class="muted" id="pw-strength-text">Use 8+ characters with letters and numbers.</small>
+        </label>
+
+        <label>
+          <span>Confirm new password</span>
+          <div class="pw-wrap">
+            <input type="password" name="confirm" id="pw-confirm" required minlength="8" autocomplete="new-password" placeholder="Re-enter new password">
+            <button type="button" class="pw-toggle" data-target="pw-confirm" aria-label="Show password">Show</button>
+          </div>
+          <small class="muted" id="pw-match-text"></small>
+        </label>
+
+        <div class="inline-actions">
+          <button type="submit" class="btn-sm btn-primary">Save password</button>
+          <button type="button" class="btn-sm btn-ghost btn-inline-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // Per-field Edit / Cancel toggles
+  document.querySelectorAll('.editable-item').forEach(item => {
+    const view = item.querySelector('.editable-view');
+    const form = item.querySelector('.editable-form');
+    const editBtn = item.querySelector('.btn-inline-edit');
+    const cancelBtn = item.querySelector('.btn-inline-cancel');
+
+    editBtn.addEventListener('click', () => {
+      // Close any other open edit form cleanly
+      document.querySelectorAll('.editable-item.is-editing').forEach(other => {
+        if (other === item) return;
+        other.classList.remove('is-editing');
+        other.querySelector('.editable-form').hidden = true;
+        other.querySelector('.editable-view').hidden = false;
+      });
+      view.hidden = true;
+      form.hidden = false;
+      item.classList.add('is-editing');
+      const firstInput = form.querySelector('input:not([type=hidden]), textarea');
+      if (firstInput) firstInput.focus();
+    });
+
+    cancelBtn.addEventListener('click', () => {
+      form.reset();
+      form.hidden = true;
+      view.hidden = false;
+      item.classList.remove('is-editing');
+      if (item.dataset.field === 'password') {
+        const bar = document.getElementById('pw-meter-bar');
+        const st = document.getElementById('pw-strength-text');
+        const mt = document.getElementById('pw-match-text');
+        if (bar) { bar.style.width = '0%'; bar.className = ''; }
+        if (st) st.textContent = 'Use 8+ characters with letters and numbers.';
+        if (mt) { mt.textContent = ''; mt.className = 'muted'; }
+        const c = document.getElementById('pw-confirm');
+        if (c) c.setCustomValidity('');
+      }
+    });
+  });
+
+  // Show/hide password toggles
+  document.querySelectorAll('.pw-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.target);
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+  });
+
+  // Live password strength & match feedback
+  const pwForm = document.getElementById('pw-form');
+  const pwNew = document.getElementById('pw-new');
+  const pwConfirm = document.getElementById('pw-confirm');
+  const bar = document.getElementById('pw-meter-bar');
+  const strengthText = document.getElementById('pw-strength-text');
+  const matchText = document.getElementById('pw-match-text');
+
+  function updateStrength() {
+    const v = pwNew.value;
+    if (!v) {
+      bar.style.width = '0%'; bar.className = '';
+      strengthText.textContent = 'Use 8+ characters with letters and numbers.';
+      return;
+    }
+    let score = 0;
+    if (v.length >= 8) score++;
+    if (/[a-z]/.test(v) && /[A-Z]/.test(v)) score++;
+    if (/\d/.test(v)) score++;
+    if (/[^A-Za-z0-9]/.test(v) || v.length >= 12) score++;
+    const labels = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
+    const classes = ['s1', 's1', 's2', 's3', 's4'];
+    bar.style.width = (Math.max(1, score) * 25) + '%';
+    bar.className = classes[score];
+    strengthText.textContent = 'Strength: ' + labels[score];
+  }
+
+  function updateMatch() {
+    if (!pwConfirm.value && !pwNew.value) {
+      matchText.textContent = ''; matchText.className = 'muted';
+      pwConfirm.setCustomValidity(''); return;
+    }
+    if (pwNew.value && pwConfirm.value && pwNew.value !== pwConfirm.value) {
+      matchText.textContent = 'Passwords do not match.';
+      matchText.className = 'err-text';
+      pwConfirm.setCustomValidity('Passwords do not match.');
+    } else if (pwNew.value && pwConfirm.value) {
+      matchText.textContent = 'Passwords match.';
+      matchText.className = 'ok-text';
+      pwConfirm.setCustomValidity('');
+    } else {
+      matchText.textContent = ''; matchText.className = 'muted';
+      pwConfirm.setCustomValidity('');
+    }
+  }
+
+  pwNew.addEventListener('input', () => { updateStrength(); updateMatch(); });
+  pwConfirm.addEventListener('input', updateMatch);
+  pwForm.addEventListener('submit', e => {
+    if (pwNew.value !== pwConfirm.value) {
+      e.preventDefault();
+      updateMatch();
+      pwConfirm.reportValidity();
+    }
+  });
+})();
+</script>
+{% endblock %}

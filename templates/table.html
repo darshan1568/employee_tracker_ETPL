@@ -1,0 +1,386 @@
+{% extends "base.html" %}{% block body %}
+{% set singular = {'employees':'Employee','punches':'Punch','holidays':'Holiday','events':'Event'}.get(t, t|capitalize) %}
+<div class="page-head">
+  <div>
+    <h1>{{t|capitalize}}</h1>
+    <p class="muted">{{rows|length}} record{{'' if rows|length==1 else 's'}}{% if s %} matching “{{s}}”{% endif %}</p>
+  </div>
+  <div class="toolbar">
+    <form class="search-form" method="get">
+      <input name="s" value="{{s}}" placeholder="Search {{t}}…">
+      <button type="submit">Search</button>
+      {% if s %}<a class="btn-ghost" href="/admin/{{t}}">Clear</a>{% endif %}
+    </form>
+    <button type="button" class="btn-primary" id="btn-add">+ Add {{singular}}</button>
+  </div>
+</div>
+
+<div class="card-table scroll">
+  <table class="data-table">
+    <thead>
+      <tr>
+        {% if t == 'employees' %}
+          <th>Emp ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Email</th><th>Phone</th><th>Status</th><th>Login</th><th class="col-actions">Actions</th>
+        {% elif t == 'punches' %}
+          <th>Emp ID</th><th>Employee</th><th>Timestamp</th><th>Kind</th><th>Location</th><th>Source</th><th class="col-actions">Actions</th>
+        {% else %}
+          {% for c in cols %}<th>{{c|replace('_',' ')|capitalize}}</th>{% endfor %}<th class="col-actions">Actions</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr id="row-{{r.id}}">
+        {% if t == 'employees' %}
+          <td class="mono">{{r.emp_id}}</td>
+          <td><strong>{{r.name}}</strong>{% if r.joined %}<div class="cell-sub">Joined {{r.joined}}</div>{% endif %}</td>
+          <td>{{r.department or '—'}}</td>
+          <td>{{r.designation or '—'}}</td>
+          <td>{{r.email or '—'}}</td>
+          <td>{{r.phone or '—'}}</td>
+          <td><span class="badge {{'badge-ok' if (r.active|string) == '1' else 'badge-off'}}">{{'Active' if (r.active|string) == '1' else 'Inactive'}}</span></td>
+          <td><span class="badge {{'badge-info' if r.password else 'badge-warn'}}" data-pw-badge="{{r.id}}">{{'Set' if r.password else 'Not set'}}</span></td>
+        {% elif t == 'punches' %}
+          <td class="mono">{{r.emp_id}}</td>
+          <td>{{emp_names.get(r.emp_id, '—')}}</td>
+          <td class="mono">{{r.ts}}</td>
+          <td><span class="badge {{'badge-ok' if r.kind == 'DutyOn' else 'badge-info'}}">{{r.kind or '—'}}</span></td>
+          <td>{% if r.lat is not none and r.lng is not none %}<a target="_blank" rel="noopener" href="https://maps.google.com/?q={{r.lat}},{{r.lng}}">View map</a>{% else %}—{% endif %}</td>
+          <td>{{r.source or '—'}}</td>
+        {% else %}
+          {% for c in cols %}<td>{{r[c] if r[c] is not none and r[c] != '' else '—'}}</td>{% endfor %}
+        {% endif %}
+        <td class="col-actions">
+          <div class="row-actions">
+            <button type="button" class="btn-sm btn-edit"
+              data-id="{{r.id}}"
+              {% for c in cols %}data-col-{{c}}="{{r[c] if r[c] is not none else ''}}" {% endfor %}
+              {% if t == 'employees' %}data-has-pw="{{1 if r.password else 0}}"{% endif %}>Edit</button>
+            {% if t == 'employees' %}
+            <button type="button" class="btn-sm btn-outline btn-cred"
+              data-id="{{r.id}}"
+              data-emp-id="{{r.emp_id}}"
+              data-name="{{r.name}}"
+              data-email="{{r.email or ''}}"
+              data-phone="{{r.phone or ''}}"
+              data-has-pw="{{1 if r.password else 0}}">Send login</button>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10" class="empty-cell">No records found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{# Add / Edit Modal #}
+<dialog id="record-modal" class="modal">
+  <form method="post" class="modal-box" id="record-form">
+    <div class="modal-head">
+      <h2 id="modal-title">Add {{singular}}</h2>
+      <button type="button" class="icon-close" data-close="record-modal" aria-label="Close">×</button>
+    </div>
+    <input type="hidden" name="csrf" value="{{session.csrf}}">
+    <input type="hidden" name="id" id="field-id" value="">
+    <div class="form-grid">
+      {% for c in cols %}
+      <label class="{{'span-2' if c in ('address','details') else ''}}">
+        <span>{{c|replace('_',' ')|capitalize}}</span>
+        {% if t == 'employees' and c == 'active' %}
+          <select name="active" id="field-active">
+            <option value="1">1 — Active</option>
+            <option value="0">0 — Inactive</option>
+          </select>
+        {% elif t == 'punches' and c == 'kind' %}
+          <input name="kind" id="field-kind" list="punch-kinds" placeholder="DutyOn or DutyOff">
+          <datalist id="punch-kinds"><option value="DutyOn"><option value="DutyOff"></datalist>
+        {% elif t in ('holidays','events') and c == 'date' %}
+          <input type="date" name="date" id="field-date" required>
+        {% elif t == 'employees' and c == 'email' %}
+          <input type="email" name="email" id="field-email" placeholder="name@company.com">
+        {% elif t == 'employees' and c == 'joined' %}
+          <input type="text" name="joined" id="field-joined" placeholder="YYYY-MM-DD">
+        {% elif t == 'punches' and c == 'ts' %}
+          <input type="text" name="ts" id="field-ts" placeholder="YYYY-MM-DD HH:MM:SS" required>
+        {% else %}
+          <input type="text" name="{{c}}" id="field-{{c}}" {% if (t=='employees' and c in ('emp_id','name')) or (t=='punches' and c in ('emp_id',)) %}required{% endif %}>
+        {% endif %}
+      </label>
+      {% endfor %}
+
+      {% if t == 'employees' %}
+      <label class="span-2">
+        <span>Password <small class="muted" id="pw-hint">(min 8 chars — optional on edit)</small></span>
+        <div class="input-action">
+          <input type="text" name="password" id="field-password" minlength="8" autocomplete="new-password" placeholder="Leave blank to keep existing password">
+          <button type="button" class="btn-sm btn-outline" id="btn-gen-pw">Generate</button>
+        </div>
+      </label>
+      {% endif %}
+    </div>
+    <div class="modal-foot">
+      <button type="submit" name="delete" value="1" class="btn-danger" id="btn-delete" onclick="return confirm('Delete this record?')">Delete</button>
+      <div class="modal-foot-right">
+        <button type="button" class="btn-ghost" data-close="record-modal">Cancel</button>
+        <button type="submit" class="btn-primary" id="btn-save">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+{% if t == 'employees' %}
+{# Send Login Credentials Modal #}
+<dialog id="cred-modal" class="modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <h2 id="cred-title">Send login credentials</h2>
+        <p class="muted" id="cred-sub"></p>
+      </div>
+      <button type="button" class="icon-close" data-close="cred-modal" aria-label="Close">×</button>
+    </div>
+    <p class="hint-box">Passwords are stored encrypted (hashed) and cannot be read back. Set or generate a temporary password below, then share the ready message via Email, WhatsApp, or Copy.</p>
+    <label>
+      <span>Temporary password <small class="muted">(leave blank to auto-generate)</small></span>
+      <div class="input-action">
+        <input type="text" id="cred-pw-input" minlength="8" placeholder="Auto-generate strong password">
+        <button type="button" class="btn-primary" id="btn-cred-set">Generate &amp; set</button>
+      </div>
+    </label>
+    <div id="cred-status" class="cred-status" hidden></div>
+    <div id="cred-result" hidden>
+      <div class="cred-summary">
+        <div><small>Login URL</small><div class="mono" id="cred-url">{{login_url}}</div></div>
+        <div><small>Employee ID</small><div class="mono" id="cred-emp-id"></div></div>
+        <div><small>Password</small><div class="mono" id="cred-pw-out"></div></div>
+      </div>
+      <label>
+        <span>Message to send</span>
+        <textarea id="cred-message" rows="6" readonly></textarea>
+      </label>
+      <div class="share-actions">
+        <button type="button" class="btn-primary" id="btn-copy-msg">Copy message</button>
+        <a class="btn-outline" id="btn-mailto" href="#">Open email app</a>
+        <a class="btn-outline" id="btn-whatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a>
+        {% if smtp_ready %}
+        <button type="button" class="btn-sm" id="btn-send-smtp">Send email now</button>
+        {% endif %}
+      </div>
+      {% if not smtp_ready %}
+      <p class="muted small-note">Tip: To send emails directly from this app, set <code>SMTP_HOST</code>, <code>SMTP_USER</code>, and <code>SMTP_PASS</code> environment variables.</p>
+      {% endif %}
+    </div>
+    <div class="modal-foot">
+      <span></span>
+      <button type="button" class="btn-ghost" data-close="cred-modal">Done</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+
+<script>
+(() => {
+  const cols = {{cols|tojson}};
+  const table = {{t|tojson}};
+  const singular = {{singular|tojson}};
+  const csrf = {{session.csrf|tojson}};
+  const modal = document.getElementById('record-modal');
+  const form = document.getElementById('record-form');
+  const titleEl = document.getElementById('modal-title');
+  const idEl = document.getElementById('field-id');
+  const deleteBtn = document.getElementById('btn-delete');
+  const saveBtn = document.getElementById('btn-save');
+  const pwHint = document.getElementById('pw-hint');
+  const pwInput = document.getElementById('field-password');
+
+  function makePassword(len = 10) {
+    const sets = ['abcdefghijkmnopqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@#$'];
+    const all = sets.join('');
+    const arr = new Uint32Array(len);
+    crypto.getRandomValues(arr);
+    let pw = sets.map((s,i) => s[arr[i] % s.length]);
+    for (let i = sets.length; i < len; i++) pw.push(all[arr[i] % all.length]);
+    return pw.sort(() => (Math.random() - 0.5)).join('');
+  }
+
+  function closeDialog(id) {
+    const d = document.getElementById(id);
+    if (d && d.open) d.close();
+  }
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeDialog(btn.dataset.close));
+  });
+  document.querySelectorAll('dialog.modal').forEach(d => {
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  });
+
+  function openAdd() {
+    form.reset();
+    idEl.value = '';
+    titleEl.textContent = 'Add ' + singular;
+    saveBtn.textContent = 'Add';
+    deleteBtn.hidden = true;
+    cols.forEach(c => {
+      const el = document.getElementById('field-' + c);
+      if (!el) return;
+      if (table === 'employees' && c === 'active') el.value = '1';
+      else if (table === 'punches' && c === 'source') el.value = 'web';
+      else el.value = '';
+    });
+    if (pwInput) {
+      pwInput.value = '';
+      pwInput.placeholder = 'Set initial password (8+ chars)';
+      if (pwHint) pwHint.textContent = '(min 8 chars — required for employee login)';
+    }
+    modal.showModal();
+  }
+
+  function openEdit(btn) {
+    idEl.value = btn.dataset.id || '';
+    titleEl.textContent = 'Edit ' + singular;
+    saveBtn.textContent = 'Save changes';
+    deleteBtn.hidden = false;
+    cols.forEach(c => {
+      const el = document.getElementById('field-' + c);
+      if (!el) return;
+      el.value = btn.getAttribute('data-col-' + c) ?? '';
+      if (table === 'employees' && c === 'active' && !el.value) el.value = '1';
+    });
+    if (pwInput) {
+      pwInput.value = '';
+      const hasPw = btn.dataset.hasPw === '1';
+      pwInput.placeholder = hasPw ? 'Leave blank to keep current password' : 'Set a password (8+ chars)';
+      if (pwHint) pwHint.textContent = hasPw ? '(blank keeps current password)' : '(no password set yet)';
+    }
+    modal.showModal();
+  }
+
+  document.getElementById('btn-add').addEventListener('click', openAdd);
+  document.querySelectorAll('.btn-edit').forEach(btn => btn.addEventListener('click', () => openEdit(btn)));
+  const genPwBtn = document.getElementById('btn-gen-pw');
+  if (genPwBtn && pwInput) {
+    genPwBtn.addEventListener('click', () => { pwInput.value = makePassword(10); });
+  }
+
+  {% if t == 'employees' %}
+  const credModal = document.getElementById('cred-modal');
+  const credTitle = document.getElementById('cred-title');
+  const credSub = document.getElementById('cred-sub');
+  const credPwInput = document.getElementById('cred-pw-input');
+  const credStatus = document.getElementById('cred-status');
+  const credResult = document.getElementById('cred-result');
+  const credUrl = document.getElementById('cred-url');
+  const credEmpId = document.getElementById('cred-emp-id');
+  const credPwOut = document.getElementById('cred-pw-out');
+  const credMsg = document.getElementById('cred-message');
+  const btnMailto = document.getElementById('btn-mailto');
+  const btnWhatsapp = document.getElementById('btn-whatsapp');
+  const btnCopy = document.getElementById('btn-copy-msg');
+  const btnSet = document.getElementById('btn-cred-set');
+  const btnSmtp = document.getElementById('btn-send-smtp');
+  let activeCred = null;
+
+  function showStatus(text, isErr) {
+    credStatus.textContent = text;
+    credStatus.className = 'cred-status ' + (isErr ? 'is-err' : 'is-ok');
+    credStatus.hidden = false;
+  }
+
+  function applyCredResponse(data) {
+    credUrl.textContent = data.login_url;
+    credEmpId.textContent = data.emp_id;
+    credPwOut.textContent = data.password;
+    credMsg.value = data.message;
+    const subj = encodeURIComponent('Your Einnovior Tracker Login Credentials');
+    const body = encodeURIComponent(data.message);
+    btnMailto.href = 'mailto:' + encodeURIComponent(data.email || '') + '?subject=' + subj + '&body=' + body;
+    const digits = (data.phone || '').replace(/\D+/g, '');
+    btnWhatsapp.href = (digits ? 'https://wa.me/' + digits : 'https://wa.me/') + '?text=' + body;
+    credResult.hidden = false;
+    activeCred.password = data.password;
+    const badge = document.querySelector(`[data-pw-badge="${activeCred.id}"]`);
+    if (badge) { badge.textContent = 'Set'; badge.className = 'badge badge-info'; }
+    const editBtn = document.querySelector(`.btn-edit[data-id="${activeCred.id}"]`);
+    if (editBtn) editBtn.dataset.hasPw = '1';
+  }
+
+  async function postCredentials(sendEmail, sendOnly) {
+    const fd = new FormData();
+    fd.append('csrf', csrf);
+    fd.append('password', sendOnly ? (activeCred.password || '') : credPwInput.value.trim());
+    if (sendEmail) fd.append('send_email', '1');
+    if (sendOnly) fd.append('send_only', '1');
+    const res = await fetch(`/admin/employees/${activeCred.id}/credentials`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Could not update credentials.');
+    return data;
+  }
+
+  document.querySelectorAll('.btn-cred').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeCred = {
+        id: btn.dataset.id,
+        empId: btn.dataset.empId,
+        name: btn.dataset.name,
+        email: btn.dataset.email,
+        phone: btn.dataset.phone,
+        password: ''
+      };
+      credTitle.textContent = 'Login credentials — ' + activeCred.name;
+      credSub.textContent = `ID: ${activeCred.empId}` + (activeCred.email ? ` • ${activeCred.email}` : ' • No email saved');
+      credPwInput.value = '';
+      credStatus.hidden = true;
+      credResult.hidden = true;
+      btnCopy.textContent = 'Copy message';
+      credModal.showModal();
+    });
+  });
+
+  btnSet.addEventListener('click', async () => {
+    if (!activeCred) return;
+    btnSet.disabled = true;
+    try {
+      const data = await postCredentials(false, false);
+      applyCredResponse(data);
+      showStatus('Password updated! Copy or send the credentials below.', false);
+    } catch (err) {
+      showStatus(err.message, true);
+    } finally {
+      btnSet.disabled = false;
+    }
+  });
+
+  if (btnSmtp) {
+    btnSmtp.addEventListener('click', async () => {
+      if (!activeCred || !activeCred.password) return;
+      btnSmtp.disabled = true;
+      try {
+        const data = await postCredentials(true, true);
+        if (data.email_sent) showStatus('Email sent to ' + data.email + '!', false);
+        else showStatus(data.email_error || 'Email could not be sent.', true);
+      } catch (err) {
+        showStatus(err.message, true);
+      } finally {
+        btnSmtp.disabled = false;
+      }
+    });
+  }
+
+  btnCopy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(credMsg.value);
+      btnCopy.textContent = 'Copied!';
+    } catch {
+      credMsg.select();
+      document.execCommand('copy');
+      btnCopy.textContent = 'Copied!';
+    }
+    setTimeout(() => { btnCopy.textContent = 'Copy message'; }, 2000);
+  });
+  {% endif %}
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<h1>Attendance</h1><form>{% if emps %}<select name=emp>{% for e in emps %}<option value="{{e.emp_id}}" {{'selected' if e.emp_id==emp}}>{{e.name}}</option>{% endfor %}</select>{% endif %}<input type=month name=month value="{{month}}"><button>Show</button> <button name=csv value=1>Download CSV</button></form>
+<div class=stats>{% for k,v in total.items() %}<p><b>{{v}}</b>{{k}}</p>{% endfor %}</div>
+<div class=scroll><table><tr><th>Date<th>Day<th>In<th>Out<th>Hours<th>Status</tr>{% for r in rows %}<tr>{% for c in r %}<td>{{c}}{% endfor %}</tr>{% endfor %}</table></div>
+{% endblock %}

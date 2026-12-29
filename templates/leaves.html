@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<h1>Leaves</h1>{% if session.user!='admin' %}<p>Balance this year: {% for k,v in balance.items() %}<b>{{k}} {{v}}</b> &nbsp; {% endfor %}</p>
+<form method=post><input type=hidden name=csrf value="{{session.csrf}}"><select name=type><option>Casual<option>Sick<option>Earned</select><label>From<input type=date name=start required></label><label>To<input type=date name=end required></label><input name=reason placeholder=Reason required><button>Apply leave</button></form>{% endif %}
+<div class=scroll><table><tr><th>Name<th>Type<th>From<th>To<th>Reason<th>Status</tr>{% for r in rows %}<tr><td>{{r.name}}<td>{{r.type}}<td>{{r.start}}<td>{{r.end}}<td>{{r.reason}}<td>{{r.status}}
+{% if session.user=='admin' and r.status=='Pending' %}<form method=post><input type=hidden name=csrf value="{{session.csrf}}"><input type=hidden name=id value={{r.id}}><button name=status value=Approved>Approve</button><button name=status value=Rejected>Reject</button></form>{% endif %}</tr>{% endfor %}</table></div>
+{% endblock %}

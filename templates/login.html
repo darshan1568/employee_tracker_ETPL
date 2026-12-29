@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<div class="login-shell">
+  <form method="post" class="card login-card">
+    <img src="/static/logo.png" alt="Einnovior Technologies" class="login-logo">
+    <h1>Welcome back</h1>
+    <p class="muted login-sub">Sign in with your Employee ID or Admin account</p>
+    <input type="hidden" name="csrf" value="{{session.csrf}}">
+    <label>
+      <span>Employee ID or admin</span>
+      <input name="user" required autocomplete="username" placeholder="e.g. 00003003 or admin">
+    </label>
+    <label>
+      <span>Password</span>
+      <input type="password" name="password" required autocomplete="current-password" placeholder="Enter your password">
+    </label>
+    <button type="submit" class="btn-primary btn-block">Sign in</button>
+  </form>
+</div>
+{% endblock %}

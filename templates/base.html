@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Einnovior Tracker</title>
+  <link rel="stylesheet" href="/static/style.css?v=7">
+</head>
+<body>
+<!-- Global top progress bar for fast intra-app navigation -->
+<div id="page-loader" aria-hidden="true"><span></span></div>
+
+<!-- GalaxEye-inspired creative PCB Motherboard Preloader -->
+{% set flash_msgs = get_flashed_messages() %}
+<div id="pcb-preloader" class="pcb-pre" aria-hidden="true" data-path="{{request.path}}" data-has-flash="{{1 if flash_msgs else 0}}">
+  <div class="pcb-shutter pcb-shutter-top"></div>
+  <div class="pcb-shutter pcb-shutter-bot"></div>
+  <div class="pcb-seam"></div>
+
+  <div class="pcb-stage">
+    <svg class="pcb-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Circuit board loading animation">
+      <defs>
+        <pattern id="pcbGridSm" width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M24 0H0V24" fill="none" stroke="rgba(0,212,255,0.06)" stroke-width="1"/>
+        </pattern>
+        <pattern id="pcbGridLg" width="120" height="120" patternUnits="userSpaceOnUse">
+          <rect width="120" height="120" fill="url(#pcbGridSm)"/>
+          <path d="M120 0H0V120" fill="none" stroke="rgba(0,212,255,0.12)" stroke-width="1"/>
+        </pattern>
+        <linearGradient id="cuPulseCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#00d4ff" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#6ee7ff" stop-opacity="1"/>
+          <stop offset="100%" stop-color="#00d4ff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="cuPulseGold" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#f0c05a" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#ffe6a0" stop-opacity="1"/>
+          <stop offset="100%" stop-color="#f0c05a" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="cuPulseRed" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ff2e44" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#ff7888" stop-opacity="1"/>
+          <stop offset="100%" stop-color="#ff2e44" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="3.5" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <!-- 4-layer FR4 CAD grid -->
+      <rect width="1200" height="720" fill="url(#pcbGridLg)"/>
+
+      <!-- Base copper traces (differential pairs + 45° routing) -->
+      <g class="pcb-traces-base">
+        <!-- Top-left bus -->
+        <path d="M0 110 H210 L290 190 H415 L465 240"/>
+        <path d="M0 124 H204 L284 204 H408 L458 254"/>
+        <path d="M0 180 H150 L240 270 H410"/>
+        <path d="M120 0 V70 L210 160 H350 L430 240"/>
+        <!-- Bottom-left bus -->
+        <path d="M0 610 H210 L290 530 H415 L465 480"/>
+        <path d="M0 596 H204 L284 516 H408 L458 466"/>
+        <path d="M0 540 H150 L240 450 H410"/>
+        <path d="M140 720 V640 L230 550 H350 L430 480"/>
+        <!-- Top-right bus -->
+        <path d="M1200 110 H990 L910 190 H785 L735 240"/>
+        <path d="M1200 124 H996 L916 204 H792 L742 254"/>
+        <path d="M1200 180 H1050 L960 270 H790"/>
+        <path d="M1080 0 V70 L990 160 H850 L770 240"/>
+        <!-- Bottom-right bus -->
+        <path d="M1200 610 H990 L910 530 H785 L735 480"/>
+        <path d="M1200 596 H996 L916 516 H792 L742 466"/>
+        <path d="M1200 540 H1050 L960 450 H790"/>
+        <path d="M1060 720 V640 L970 550 H850 L770 480"/>
+        <!-- Horizontal power rails -->
+        <path d="M0 360 H380"/>
+        <path d="M1200 360 H820"/>
+        <!-- Vertical clock lines -->
+        <path d="M586 0 V210"/>
+        <path d="M600 0 V210"/>
+        <path d="M614 0 V210"/>
+        <path d="M586 720 V510"/>
+        <path d="M600 720 V510"/>
+        <path d="M614 720 V510"/>
+        <!-- Meander / length-matched serpentine traces -->
+        <path d="M290 360 v-18 h14 v36 h14 v-36 h14 v36 h14 v-18 h34"/>
+        <path d="M910 360 v-18 h-14 v36 h-14 v-36 h-14 v36 h-14 v-18 h-34"/>
+      </g>
+
+      <!-- Animated high-speed signals racing along traces -->
+      <g class="pcb-signals" filter="url(#glowCyan)">
+        <path class="sig-cyan" d="M0 110 H210 L290 190 H415 L465 240"/>
+        <path class="sig-gold" d="M0 124 H204 L284 204 H408 L458 254" style="animation-delay:.22s"/>
+        <path class="sig-cyan" d="M0 596 H204 L284 516 H408 L458 466" style="animation-delay:.12s"/>
+        <path class="sig-red"  d="M0 540 H150 L240 450 H410" style="animation-delay:.38s"/>
+        <path class="sig-cyan" d="M1200 110 H990 L910 190 H785 L735 240" style="animation-delay:.08s"/>
+        <path class="sig-gold" d="M1200 124 H996 L916 204 H792 L742 254" style="animation-delay:.3s"/>
+        <path class="sig-cyan" d="M1200 610 H990 L910 530 H785 L735 480" style="animation-delay:.18s"/>
+        <path class="sig-red"  d="M1200 540 H1050 L960 450 H790" style="animation-delay:.42s"/>
+        <path class="sig-cyan" d="M0 360 H380" style="animation-delay:.1s"/>
+        <path class="sig-cyan" d="M1200 360 H820" style="animation-delay:.1s"/>
+        <path class="sig-gold" d="M600 0 V210" style="animation-delay:.28s"/>
+        <path class="sig-gold" d="M600 720 V510" style="animation-delay:.28s"/>
+      </g>
+
+      <!-- Copper pads / via holes with plated inner drill -->
+      <g class="pcb-vias">
+        <g transform="translate(210,110)"><circle r="8"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(290,190)"><circle r="9" class="via-gold"/><circle r="3.6" class="via-hole"/></g>
+        <g transform="translate(415,190)"><circle r="7"/><circle r="2.8" class="via-hole"/></g>
+        <g transform="translate(150,180)"><circle r="8" class="via-gold"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(210,610)"><circle r="8"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(290,530)"><circle r="9" class="via-gold"/><circle r="3.6" class="via-hole"/></g>
+        <g transform="translate(415,530)"><circle r="7"/><circle r="2.8" class="via-hole"/></g>
+        <g transform="translate(990,110)"><circle r="8"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(910,190)"><circle r="9" class="via-gold"/><circle r="3.6" class="via-hole"/></g>
+        <g transform="translate(785,190)"><circle r="7"/><circle r="2.8" class="via-hole"/></g>
+        <g transform="translate(1050,180)"><circle r="8" class="via-gold"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(990,610)"><circle r="8"/><circle r="3.2" class="via-hole"/></g>
+        <g transform="translate(910,530)"><circle r="9" class="via-gold"/><circle r="3.6" class="via-hole"/></g>
+        <g transform="translate(785,530)"><circle r="7"/><circle r="2.8" class="via-hole"/></g>
+        <g transform="translate(600,120)"><circle r="9" class="via-red"/><circle r="3.5" class="via-hole"/></g>
+        <g transform="translate(600,600)"><circle r="9" class="via-red"/><circle r="3.5" class="via-hole"/></g>
+      </g>
+
+      <!-- Fiducial alignment targets -->
+      <g class="pcb-fiducials">
+        <g transform="translate(64,64)"><circle r="14"/><circle r="4" class="fid-dot"/><path d="M-22 0H22M0-22V22"/></g>
+        <g transform="translate(1136,64)"><circle r="14"/><circle r="4" class="fid-dot"/><path d="M-22 0H22M0-22V22"/></g>
+        <g transform="translate(64,656)"><circle r="14"/><circle r="4" class="fid-dot"/><path d="M-22 0H22M0-22V22"/></g>
+        <g transform="translate(1136,656)"><circle r="14"/><circle r="4" class="fid-dot"/><path d="M-22 0H22M0-22V22"/></g>
+      </g>
+
+      <!-- SMD capacitor/resistor footprints -->
+      <g class="pcb-smd">
+        <rect x="242" y="254" width="26" height="12" rx="2"/><rect x="244" y="254" width="6" height="12" class="smd-pad"/><rect x="260" y="254" width="6" height="12" class="smd-pad"/>
+        <rect x="932" y="254" width="26" height="12" rx="2"/><rect x="934" y="254" width="6" height="12" class="smd-pad"/><rect x="950" y="254" width="6" height="12" class="smd-pad"/>
+        <rect x="242" y="454" width="26" height="12" rx="2"/><rect x="244" y="454" width="6" height="12" class="smd-pad"/><rect x="260" y="454" width="6" height="12" class="smd-pad"/>
+        <rect x="932" y="454" width="26" height="12" rx="2"/><rect x="934" y="454" width="6" height="12" class="smd-pad"/><rect x="950" y="454" width="6" height="12" class="smd-pad"/>
+      </g>
+
+      <!-- Rotating GalaxEye-inspired orbital / precision reticle ring around core IC -->
+      <g transform="translate(600,360)">
+        <circle r="218" class="reticle-outer"/>
+        <circle r="196" class="reticle-dashed"/>
+        <circle r="176" class="reticle-scan"/>
+      </g>
+
+      <!-- Central QFP IC package gull-wing pins -->
+      <g class="pcb-ic-pins">
+        <!-- Left pins -->
+        <rect x="378" y="268" width="28" height="8" rx="1"/><rect x="378" y="286" width="28" height="8" rx="1"/>
+        <rect x="378" y="304" width="28" height="8" rx="1"/><rect x="378" y="322" width="28" height="8" rx="1"/>
+        <rect x="378" y="340" width="28" height="8" rx="1"/><rect x="378" y="358" width="28" height="8" rx="1"/>
+        <rect x="378" y="376" width="28" height="8" rx="1"/><rect x="378" y="394" width="28" height="8" rx="1"/>
+        <rect x="378" y="412" width="28" height="8" rx="1"/><rect x="378" y="430" width="28" height="8" rx="1"/>
+        <!-- Right pins -->
+        <rect x="794" y="268" width="28" height="8" rx="1"/><rect x="794" y="286" width="28" height="8" rx="1"/>
+        <rect x="794" y="304" width="28" height="8" rx="1"/><rect x="794" y="322" width="28" height="8" rx="1"/>
+        <rect x="794" y="340" width="28" height="8" rx="1"/><rect x="794" y="358" width="28" height="8" rx="1"/>
+        <rect x="794" y="376" width="28" height="8" rx="1"/><rect x="794" y="394" width="28" height="8" rx="1"/>
+        <rect x="794" y="412" width="28" height="8" rx="1"/><rect x="794" y="430" width="28" height="8" rx="1"/>
+        <!-- Top pins -->
+        <rect x="448" y="220" width="8" height="24" rx="1"/><rect x="478" y="220" width="8" height="24" rx="1"/>
+        <rect x="508" y="220" width="8" height="24" rx="1"/><rect x="538" y="220" width="8" height="24" rx="1"/>
+        <rect x="568" y="220" width="8" height="24" rx="1"/><rect x="598" y="220" width="8" height="24" rx="1"/>
+        <rect x="628" y="220" width="8" height="24" rx="1"/><rect x="658" y="220" width="8" height="24" rx="1"/>
+        <rect x="688" y="220" width="8" height="24" rx="1"/><rect x="718" y="220" width="8" height="24" rx="1"/>
+        <!-- Bottom pins -->
+        <rect x="448" y="476" width="8" height="24" rx="1"/><rect x="478" y="476" width="8" height="24" rx="1"/>
+        <rect x="508" y="476" width="8" height="24" rx="1"/><rect x="538" y="476" width="8" height="24" rx="1"/>
+        <rect x="568" y="476" width="8" height="24" rx="1"/><rect x="598" y="476" width="8" height="24" rx="1"/>
+        <rect x="628" y="476" width="8" height="24" rx="1"/><rect x="658" y="476" width="8" height="24" rx="1"/>
+        <rect x="688" y="476" width="8" height="24" rx="1"/><rect x="718" y="476" width="8" height="24" rx="1"/>
+      </g>
+
+      <!-- Central IC package silkscreen body -->
+      <rect x="404" y="242" width="392" height="236" rx="16" class="pcb-ic-body"/>
+      <circle cx="428" cy="266" r="6" class="pcb-pin1"/>
+
+      <!-- Silkscreen labels -->
+      <g class="pcb-silk">
+        <text x="96" y="70">LAYER: TOP_CU • FR4 1.6MM</text>
+        <text x="1104" y="70" text-anchor="end">SYS: EINNOVIOR_HUB</text>
+        <text x="96" y="662">NET: PWR_3V3 • DIFF_100Ω</text>
+        <text x="1104" y="662" text-anchor="end">MODE: TRACKER_OS</text>
+      </g>
+    </svg>
+
+    <!-- Core die HUD containing the logo -->
+    <div class="pcb-core">
+      <div class="pcb-chip-card">
+        <span class="chip-corner tl"></span>
+        <span class="chip-corner tr"></span>
+        <span class="chip-corner bl"></span>
+        <span class="chip-corner br"></span>
+        <img src="/static/logo.png" alt="Einnovior Technologies">
+        <div class="chip-scanline"></div>
+      </div>
+    </div>
+
+    <!-- Bottom GalaxEye-style telemetry footer -->
+    <div class="pcb-telemetry">
+      <div class="pcb-tel-row">
+        <span class="pcb-tel-label" id="pcb-status">INIT_BOOT // LOADING GERBER LAYERS</span>
+        <span class="pcb-tel-pct" id="pcb-pct">00%</span>
+      </div>
+      <div class="pcb-bar" id="pcb-bar">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <small class="pcb-hint">Click anywhere or press any key to skip</small>
+    </div>
+  </div>
+</div>
+
+<script>
+// Decide synchronously before first paint whether to display the full PCB preloader
+(() => {
+  const el = document.getElementById('pcb-preloader');
+  if (!el) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const navEntry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  const navType = navEntry ? navEntry.type : 'navigate';
+  const isLogin = el.dataset.path === '/login';
+  const hasFlash = el.dataset.hasFlash === '1';
+  let bootNext = false, intraNav = false;
+  try {
+    bootNext = sessionStorage.getItem('einnovior_boot_next') === '1';
+    intraNav = sessionStorage.getItem('einnovior_intra_nav') === '1';
+    sessionStorage.removeItem('einnovior_boot_next');
+    sessionStorage.removeItem('einnovior_intra_nav');
+  } catch (_) {}
+
+  // Always show the creative PCB preloader on:
+  // - /login page (unless displaying an error/status flash message)
+  // - fresh visit / hard reload (F5 / Ctrl+R)
+  // - right after submitting login form
+  // Skip on regular internal tab switches (Home / Attendance / Employees / Punches)
+  const shouldShow = !hasFlash && (isLogin || bootNext || navType === 'reload' || !intraNav);
+  if (!shouldShow) {
+    el.remove();
+    return;
+  }
+
+  document.documentElement.classList.add('pcb-locking');
+  const pctEl = document.getElementById('pcb-pct');
+  const statusEl = document.getElementById('pcb-status');
+  const segs = Array.from(document.querySelectorAll('#pcb-bar i'));
+  const stages = [
+    [0,  'INIT_BOOT // LOADING GERBER LAYERS'],
+    [25, 'NETLIST_CHECK // ROUTING DIFF PAIRS'],
+    [52, 'PWR_RAIL_3V3 // ENERGIZING CORE MCU'],
+    [78, 'SYNC_TELEMETRY // MOUNTING WORKSPACE'],
+    [96, 'LINK_LOCKED // ELECTRIFY YOUR THOUGHTS']
+  ];
+  const duration = isLogin ? 2400 : 1800;
+  const t0 = performance.now();
+  let done = false;
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (pctEl) pctEl.textContent = '100%';
+    segs.forEach(s => s.classList.add('lit'));
+    if (statusEl) statusEl.textContent = 'LINK_LOCKED // ELECTRIFY YOUR THOUGHTS';
+    el.classList.add('exit');
+    document.documentElement.classList.remove('pcb-locking');
+    setTimeout(() => el.remove(), reduced ? 420 : 720);
+  };
+
+  const tick = now => {
+    if (done) return;
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 2.4);
+    const pct = Math.round(eased * 100);
+    if (pctEl) pctEl.textContent = String(pct).padStart(2, '0') + '%';
+    const litCount = Math.round(eased * segs.length);
+    for (let i = 0; i < segs.length; i++) segs[i].classList.toggle('lit', i < litCount);
+    for (let i = stages.length - 1; i >= 0; i--) {
+      if (pct >= stages[i][0]) {
+        if (statusEl && statusEl.textContent !== stages[i][1]) statusEl.textContent = stages[i][1];
+        break;
+      }
+    }
+    if (p < 1) requestAnimationFrame(tick);
+    else setTimeout(finish, 220);
+  };
+
+  // Fallback timer in case background tabs throttle requestAnimationFrame
+  setTimeout(finish, duration + 900);
+  el.addEventListener('click', finish);
+  document.addEventListener('keydown', finish, { once: true });
+  requestAnimationFrame(tick);
+})();
+</script>
+
+{% if session.user %}
+<header>
+  <div class="header-inner">
+    <a href="/" class="brand"><img src="/static/logo.png" alt="Einnovior Technologies"></a>
+    <nav>
+      <a href="/" class="{{'active' if request.path=='/'}}">Home</a>
+      <a href="/attendance" class="{{'active' if request.path.startswith('/attendance')}}">Attendance</a>
+      <a href="/leaves" class="{{'active' if request.path.startswith('/leaves')}}">Leaves</a>
+      <a href="/calendar" class="{{'active' if request.path.startswith('/calendar')}}">Calendar</a>
+      <a href="/news" class="{{'active' if request.path.startswith('/news')}}">Tech news</a>
+      {% if session.user=='admin' %}
+        <a href="/admin/employees" class="{{'active' if request.path=='/admin/employees'}}">Employees</a>
+        <a href="/admin/punches" class="{{'active' if request.path=='/admin/punches'}}">Punches</a>
+        <a href="/admin/holidays" class="{{'active' if request.path=='/admin/holidays'}}">Holidays</a>
+        <a href="/admin/events" class="{{'active' if request.path=='/admin/events'}}">Events</a>
+      {% else %}
+        <a href="/profile" class="{{'active' if request.path.startswith('/profile')}}">Profile</a>
+      {% endif %}
+      <form method="post" action="/logout" class="logout-form">
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <button type="submit" class="btn-logout">Log out</button>
+      </form>
+    </nav>
+  </div>
+</header>
+{% endif %}
+<main class="page-enter">
+  {% for m in flash_msgs %}<p class="flash" role="status">{{m}}</p>{% endfor %}
+  {% block body %}{% endblock %}
+</main>
+<script>
+(() => {
+  const bar = document.getElementById('page-loader');
+  if (!bar) return;
+  const start = () => {
+    bar.classList.remove('done');
+    bar.classList.add('loading');
+  };
+  const stop = () => {
+    bar.classList.remove('loading');
+    bar.classList.add('done');
+  };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (a.target === '_blank' || a.hasAttribute('download')) return;
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('javascript:')) return;
+    if (a.origin !== location.origin) return;
+    sessionStorage.setItem('einnovior_intra_nav', '1');
+    start();
+  });
+  document.addEventListener('submit', e => {
+    if (e.defaultPrevented) return;
+    const btn = e.submitter;
+    if (btn && btn.name === 'csv') return;
+    const form = e.target;
+    if (form && form.classList.contains('login-card')) {
+      sessionStorage.setItem('einnovior_boot_next', '1');
+    } else {
+      sessionStorage.setItem('einnovior_intra_nav', '1');
+    }
+    start();
+  });
+  window.addEventListener('pageshow', stop);
+})();
+</script>
+</body>
+</html>
